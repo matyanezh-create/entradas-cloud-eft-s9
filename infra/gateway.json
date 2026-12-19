@@ -1,0 +1,453 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Entradas Cloud S8 API Gateway privado con Azure AD B2C",
+  "Parameters": {
+    "Issuer": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "Jwks": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "Audience": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "Policy": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "VpcLinkId": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "ApiListener": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "WorkerListener": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "LambdaRoleArn": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "Scope": {
+      "Type": "String",
+      "Default": "tickets.access"
+    },
+    "RoleClaim": {
+      "Type": "String",
+      "Default": "extension_TicketRole"
+    },
+    "SubjectClaim": {
+      "Type": "String",
+      "Default": "sub"
+    }
+  },
+  "Resources": {
+    "Api": {
+      "Type": "AWS::ApiGatewayV2::Api",
+      "Properties": {
+        "Name": "entradas-s8",
+        "ProtocolType": "HTTP"
+      }
+    },
+    "AuthorizerLambda": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Runtime": "nodejs22.x",
+        "Handler": "index.handler",
+        "Role": {
+          "Ref": "LambdaRoleArn"
+        },
+        "Timeout": 5,
+        "Code": {
+          "ZipFile": "const { createPublicKey, verify } = require('node:crypto');\n\nconst denied = { isAuthorized: false };\nlet cache = { keys: [], until: 0 };\n\nasync function jwk(kid) {\n    if (Date.now() < cache.until) {\n        return cache.keys.find(key => key.kid === kid);\n    }\n    const response = await fetch(process.env.JWKS, { signal: AbortSignal.timeout(2500) });\n    if (!response.ok) throw new Error('JWKS request failed');\n    cache = { keys: (await response.json()).keys, until: Date.now() + 60_000 };\n    return cache.keys.find(key => key.kid === kid);\n}\n\nexports.handler = async (event) => {\n    try {\n        const authorization = event.headers?.authorization ?? '';\n        const credential = /^Bearer ([\\w.-]+)$/i.exec(authorization)?.[1];\n        if (!credential || credential.length > 12000) return denied;\n        const parts = credential.split('.');\n        if (parts.length !== 3 || parts.some(part => !part)) return denied;\n        const [headerPart, payloadPart, signature] = parts;\n        const header = JSON.parse(Buffer.from(headerPart, 'base64url'));\n        if (header.alg !== 'RS256' || typeof header.kid !== 'string') return denied;\n        const key = await jwk(header.kid);\n        if (!key || key.kty !== 'RSA' || (key.use && key.use !== 'sig')) return denied;\n        if (!verify('RSA-SHA256', Buffer.from(headerPart + '.' + payloadPart),\n                createPublicKey({ key, format: 'jwk' }), Buffer.from(signature, 'base64url'))) return denied;\n        const claims = JSON.parse(Buffer.from(payloadPart, 'base64url'));\n        const now = Date.now() / 1000;\n        const policy = claims.tfp ?? claims.acr;\n        const subject = claims[process.env.SUBJECT_CLAIM];\n        const role = claims[process.env.ROLE_CLAIM];\n        const expectedRole = event.routeKey === 'GET /api/tickets/descarga' ? 'DESCARGA' : 'OPERACION';\n        return { isAuthorized: claims.iss === process.env.ISSUER\n            && [claims.aud].flat().includes(process.env.AUDIENCE)\n            && Number.isFinite(claims.exp) && claims.exp > now\n            && (claims.nbf === undefined || (Number.isFinite(claims.nbf) && claims.nbf <= now))\n            && typeof policy === 'string' && policy.toLowerCase() === process.env.POLICY.toLowerCase()\n            && typeof claims.scp === 'string' && claims.scp.split(/\\s+/).includes(process.env.SCOPE)\n            && typeof subject === 'string' && subject.trim().length > 0 && subject.length <= 150\n            && (event.routeKey === 'GET /api/eventos' ? ['OPERACION','DESCARGA'].includes(role)\n                : event.routeKey === 'POST /api/compras' ? role === 'DESCARGA' : role === expectedRole) };\n    } catch {\n        return denied;\n    }\n};\n"
+        },
+        "Environment": {
+          "Variables": {
+            "ISSUER": {
+              "Ref": "Issuer"
+            },
+            "JWKS": {
+              "Ref": "Jwks"
+            },
+            "AUDIENCE": {
+              "Ref": "Audience"
+            },
+            "POLICY": {
+              "Ref": "Policy"
+            },
+            "SCOPE": {
+              "Ref": "Scope"
+            },
+            "ROLE_CLAIM": {
+              "Ref": "RoleClaim"
+            },
+            "SUBJECT_CLAIM": {
+              "Ref": "SubjectClaim"
+            }
+          }
+        }
+      }
+    },
+    "Authorizer": {
+      "Type": "AWS::ApiGatewayV2::Authorizer",
+      "Properties": {
+        "Name": "azure-b2c-tickets",
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizerType": "REQUEST",
+        "AuthorizerPayloadFormatVersion": "2.0",
+        "EnableSimpleResponses": true,
+        "AuthorizerResultTtlInSeconds": 0,
+        "IdentitySource": [
+          "$request.header.Authorization"
+        ],
+        "AuthorizerUri": {
+          "Fn::Sub": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerLambda.Arn}/invocations"
+        }
+      }
+    },
+    "InvokeAuthorizer": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "AuthorizerLambda"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": {
+          "Fn::Sub": "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/authorizers/${Authorizer}"
+        }
+      }
+    },
+    "AccessLogs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "RetentionInDays": 14
+      }
+    },
+    "Stage": {
+      "Type": "AWS::ApiGatewayV2::Stage",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "StageName": "demo",
+        "AutoDeploy": true,
+        "DefaultRouteSettings": {
+          "ThrottlingRateLimit": 20,
+          "ThrottlingBurstLimit": 40
+        },
+        "AccessLogSettings": {
+          "DestinationArn": {
+            "Fn::GetAtt": [
+              "AccessLogs",
+              "Arn"
+            ]
+          },
+          "Format": "{\"id\":\"$context.requestId\",\"route\":\"$context.routeKey\",\"status\":\"$context.status\",\"latency\":\"$context.responseLatency\"}"
+        }
+      }
+    },
+    "ApiOrigin": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Ref": "ApiListener"
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "VpcLinkId"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "$request.path"
+        },
+        "TimeoutInMillis": 27000
+      }
+    },
+    "WorkerOrigin": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Ref": "WorkerListener"
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "VpcLinkId"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "$request.path"
+        },
+        "TimeoutInMillis": 27000
+      }
+    },
+    "WorkerHealthOrigin": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "IntegrationType": "HTTP_PROXY",
+        "IntegrationMethod": "ANY",
+        "IntegrationUri": {
+          "Ref": "WorkerListener"
+        },
+        "ConnectionType": "VPC_LINK",
+        "ConnectionId": {
+          "Ref": "VpcLinkId"
+        },
+        "PayloadFormatVersion": "1.0",
+        "RequestParameters": {
+          "overwrite:path": "/actuator/health"
+        },
+        "TimeoutInMillis": 27000
+      }
+    },
+    "Generar": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "POST /api/tickets",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Ficha": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /api/tickets/{id}",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Subir": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "POST /api/tickets/{id}/subida",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Descargar": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /api/tickets/descarga",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Modificar": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "PATCH /api/tickets/{id}",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Eliminar": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "DELETE /api/tickets/{id}",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Estadisticas": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /api/eventos/{id}/estadisticas",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Procesar": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "POST /api/cola/procesar",
+        "Target": {
+          "Fn::Sub": "integrations/${WorkerOrigin}"
+        }
+      }
+    },
+    "SaludApi": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /actuator/health",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "SaludWorker": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /interno/worker/health",
+        "Target": {
+          "Fn::Sub": "integrations/${WorkerHealthOrigin}"
+        }
+      }
+    },
+    "Catalogo": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "GET /api/eventos",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Alta": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "POST /api/eventos",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Compra": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "CUSTOM",
+        "AuthorizerId": {
+          "Ref": "Authorizer"
+        },
+        "RouteKey": "POST /api/compras",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    },
+    "Portal": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": {
+          "Ref": "Api"
+        },
+        "AuthorizationType": "NONE",
+        "RouteKey": "GET /web.html",
+        "Target": {
+          "Fn::Sub": "integrations/${ApiOrigin}"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "BaseUrl": {
+      "Value": {
+        "Fn::Sub": "https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/demo"
+      }
+    }
+  }
+}

@@ -1,0 +1,260 @@
+{
+  "info": {
+    "name": "EFT Entradas Cloud",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Sin token",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/eventos",
+        "header": []
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\",()=>pm.response.to.have.status(401));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cliente sin permiso de alta",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/eventos",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenDescarga}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Crear concierto",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/eventos",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenOperacion}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"nombre\":\"Jazz en Santiago\",\"fecha\":\"2031-04-10\",\"precio\":12000}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+              "pm.collectionVariables.set('nuevo',pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Buscar evento",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/eventos",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenDescarga}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test('Cat\u00e1logo actualizado',()=>pm.expect(pm.response.json().some(x=>x.id==pm.collectionVariables.get('nuevo'))).to.be.true);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cantidad inv\u00e1lida",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/compras",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenDescarga}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"eventoId\":{{nuevo}},\"cantidad\":0}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\",()=>pm.response.to.have.status(400));",
+              ""
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Comprar tres entradas",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/compras",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenDescarga}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"eventoId\":{{nuevo}},\"cantidad\":3}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 202\",()=>pm.response.to.have.status(202));",
+              "const r=pm.response.json();pm.collectionVariables.set('op',r.operacionId);pm.test('Resumen',()=>{pm.expect(r.total).to.eql(36000);pm.expect(r.precioUnitario).to.eql(12000);pm.expect(r.entradas.length).to.eql(3);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Procesar pedido",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/cola/procesar",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenOperacion}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test('Misma operaci\u00f3n',()=>{pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get('op'));pm.expect(pm.response.json().resultado).to.eql('PROCESADO')});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Conciliar ventas",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/eventos/{{nuevo}}/estadisticas",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenOperacion}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test('Tres ventas',()=>{pm.expect(pm.response.json().ventas).to.eql(3);pm.expect(pm.response.json().totalVentas).to.eql(36000)});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Descargar entradas",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/tickets/descarga?eventoId={{nuevo}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tokenDescarga}}"
+          }
+        ]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test('Archivo ZIP',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('zip'));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+target/
+.env
+.git/
+wallet/
+*.zip
+*.pem
+*.p12
+*.jks

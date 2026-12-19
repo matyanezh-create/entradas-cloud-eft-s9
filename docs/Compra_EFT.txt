@@ -1,0 +1,24 @@
+Compra de prueba en Entradas Cloud
+Jazz en Santiago EFT | 10001 | 10 de abril de 2028
+Operación 7374cb7e-2523-42e2-b0e6-67c48ab60fb8
+RabbitMQ antes del consumo
+tickets.s8.errores	6
+tickets.s8.entrada	1
+RabbitMQ después del consumo
+tickets.s8.errores	6
+tickets.s8.entrada	0
+
+Verificación por entrada
+a0591f86-e48b-445a-803c-2a7d5ba53359 | Oracle VENDIDO | CLP 12000
+S3 tickets/evento=10001/ticket=a0591f86-e48b-445a-803c-2a7d5ba53359/7374cb7e-2523-42e2-b0e6-67c48ab60fb8.txt
+SHA-256 idéntico en ZIP y S3 e21f370d90756428525b3a7c90948e810fd9d68aac51067da3f658df921a3922
+
+d65fce2c-8169-417a-92ae-6fc380209df6 | Oracle VENDIDO | CLP 12000
+S3 tickets/evento=10001/ticket=d65fce2c-8169-417a-92ae-6fc380209df6/7374cb7e-2523-42e2-b0e6-67c48ab60fb8.txt
+SHA-256 idéntico en ZIP y S3 8cbc96750b07bb4ad90813dab923021ca745d7249788b067593a9230eed50941
+
+eb63ddc2-03e4-41ec-8ec1-d00ae6b563eb | Oracle VENDIDO | CLP 12000
+S3 tickets/evento=10001/ticket=eb63ddc2-03e4-41ec-8ec1-d00ae6b563eb/7374cb7e-2523-42e2-b0e6-67c48ab60fb8.txt
+SHA-256 idéntico en ZIP y S3 f5fef95b68a1a5e6a9445957f9f03f34b31b5a2107565451cbb0b4f7701c8e0b
+
+Tres archivos verificados. Total CLP 36.000. Prueba sin cobro bancario.

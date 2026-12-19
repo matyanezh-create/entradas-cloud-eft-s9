@@ -1,0 +1,12 @@
+✔ Roles exclusivos por ruta (3.1983ms)
+✔ Rechaza tokens vencidos, alterados y de otros emisores, audiencias o políticas (1.8099ms)
+✔ La plantilla protege todas las rutas y despliega el mismo autorizador (1.8247ms)
+✔ Cliente compra pero no crea eventos (0.8297ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 123.1104

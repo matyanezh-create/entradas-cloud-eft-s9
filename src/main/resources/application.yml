@@ -1,0 +1,42 @@
+spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+  application:
+    name: entradas-s8
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      connection-timeout: 4000
+  rabbitmq:
+    host: ${RABBIT_HOST:rabbitmq}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER}
+    password: ${RABBIT_PASSWORD}
+    connection-timeout: 3000
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+app:
+  issuer: ${AUTH_ISSUER}
+  jwks: ${AUTH_JWKS}
+  audience: ${AUTH_AUDIENCE}
+  policy: ${AUTH_POLICY}
+  scope: ${AUTH_SCOPE:tickets.access}
+  role-claim: ${AUTH_ROLE_CLAIM:extension_TicketRole}
+  subject-claim: ${AUTH_SUBJECT_CLAIM:sub}
+  bucket: ${S3_BUCKET}
+  region: ${AWS_REGION}
+  s3-endpoint: ${S3_ENDPOINT:}
+  catalog-view: ${CATALOG_VIEW:EVENTOS_CATALOGO_S8}
+server:
+  shutdown: graceful
+

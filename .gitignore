@@ -1,0 +1,8 @@
+target/
+.env
+*.zip
+wallet/
+*.jks
+*.p12
+*.pem
+*-private.postman_environment.json

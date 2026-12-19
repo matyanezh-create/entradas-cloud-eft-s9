@@ -1,0 +1,788 @@
+{
+  "info": {
+    "name": "Entradas Cloud  Semana 8 Forma B",
+    "description": "Completa las variables del entorno y carga los dos access tokens en la copia local. Ejecuta en orden contra una cola de demostración vacía.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "ticketId",
+      "value": ""
+    },
+    {
+      "key": "ultimaOperacion",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Acceso",
+      "item": [
+        {
+          "name": "Sin JWT",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rol Descarga no puede generar",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenDescarga}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventoId\": {{eventoId}},\n  \"usuarioId\": \"{{usuarioId}}\",\n  \"detalle\": \"Entrada general\",\n  \"estado\": \"RESERVADO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rol Operación no puede descargar",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/descarga",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Salud de la API",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/actuator/health",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status esperado\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Salud del consumidor",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/interno/worker/health",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"status esperado\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Flujo del ticket",
+      "item": [
+        {
+          "name": "Generar reserva",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventoId\": {{eventoId}},\n  \"usuarioId\": \"{{usuarioId}}\",\n  \"detalle\": \"Entrada general\",\n  \"estado\": \"RESERVADO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ultimaOperacion\", pm.response.json().operacionId);",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ticketId\", pm.response.json().ticketId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Antes de consumir el ticket no figura",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consumir y subir automáticamente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"PROCESADO\"));",
+                  "pm.test(\"Correlación\", () => pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get(\"ultimaOperacion\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar el ticket en la tabla nueva",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"estado esperado\", () => pm.expect(pm.response.json().estado).to.eql(\"RESERVADO\"));",
+                  "pm.test(\"revision esperado\", () => pm.expect(pm.response.json().revision).to.eql(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estadísticas de reservas",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/eventos/{{eventoId}}/estadisticas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Reserva contabilizada\", () => pm.expect(pm.response.json().reservas).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitar subida a S3",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/subida",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ultimaOperacion\", pm.response.json().operacionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Procesar subida explícita",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"PROCESADO\"));",
+                  "pm.test(\"Correlación\", () => pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get(\"ultimaOperacion\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descargar por usuario autenticado",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/descarga",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenDescarga}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ZIP descargable\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/zip\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Descargar por evento",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/descarga?eventoId={{eventoId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenDescarga}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"ZIP descargable\", () => pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/zip\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Modificar y convertir en venta",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"revision\": 1,\n  \"detalle\": \"Entrada preferencial\",\n  \"estado\": \"VENDIDO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ultimaOperacion\", pm.response.json().operacionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Procesar modificación",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"PROCESADO\"));",
+                  "pm.test(\"Correlación\", () => pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get(\"ultimaOperacion\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Comprobar versión nueva",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"estado esperado\", () => pm.expect(pm.response.json().estado).to.eql(\"VENDIDO\"));",
+                  "pm.test(\"revision esperado\", () => pm.expect(pm.response.json().revision).to.eql(2));",
+                  "pm.test(\"detalle esperado\", () => pm.expect(pm.response.json().detalle).to.eql(\"Entrada preferencial\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estadísticas de ventas",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/eventos/{{eventoId}}/estadisticas",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Venta y monto positivos\", () => { const r=pm.response.json(); pm.expect(r.ventas).to.be.above(0); pm.expect(r.totalVentas).to.be.above(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar ticket específico",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}?revision=2",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ultimaOperacion\", pm.response.json().operacionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Procesar eliminación",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"PROCESADO\"));",
+                  "pm.test(\"Correlación\", () => pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get(\"ultimaOperacion\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmar que el ticket ya no está activo",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Mensajes fallidos",
+      "item": [
+        {
+          "name": "Encolar ticket con evento inexistente",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/tickets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"eventoId\": {{eventoInactivo}},\n  \"usuarioId\": \"{{usuarioId}}\",\n  \"detalle\": \"Entrada general\",\n  \"estado\": \"RESERVADO\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 202\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) pm.collectionVariables.set(\"ultimaOperacion\", pm.response.json().operacionId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enviar el fallo a cola 2",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"EN_COLA_ERROR\"));",
+                  "pm.test(\"motivo esperado\", () => pm.expect(pm.response.json().motivo).to.eql(\"REGLA_DE_NEGOCIO\"));",
+                  "pm.test(\"Correlación del fallo\", () => pm.expect(pm.response.json().operacionId).to.eql(pm.collectionVariables.get(\"ultimaOperacion\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Comprobar que cola 1 quedó vacía",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/cola/procesar",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenOperacion}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"resultado esperado\", () => pm.expect(pm.response.json().resultado).to.eql(\"VACIA\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

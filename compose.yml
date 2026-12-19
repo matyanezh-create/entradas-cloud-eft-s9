@@ -1,0 +1,39 @@
+x-app: &application
+  image: entradas-s8:local
+  build: .
+  env_file: .env
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBIT_USER:?Define RABBIT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?Define RABBIT_PASSWORD}
+    volumes:
+      - rabbit:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 8s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+  api:
+    <<: *application
+    environment:
+      SPRING_PROFILES_ACTIVE: api
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:8081:8080"
+  worker:
+    <<: *application
+    environment:
+      SPRING_PROFILES_ACTIVE: worker
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:8082:8080"
+volumes:
+  rabbit:

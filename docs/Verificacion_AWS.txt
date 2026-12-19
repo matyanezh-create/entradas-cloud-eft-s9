@@ -1,0 +1,28 @@
+CloudFormation UPDATE_COMPLETE
+14 rutas, 13 protegidas
+S3 HeadBucket 200
+Sat Dec 19 04:14:33 UTC 2026
+entradas-s8-worker-1 Up About a minute
+entradas-s8-api-1 Up About a minute
+entradas-s8-rabbitmq-1 Up 9 minutes (healthy)
+2026-12-19T01:13:43.213-03:00  INFO 1 --- [entradas-s8] [           main] cl.duoc.entradas.Entradas                : Started Entradas in 27.846 seconds (process running for 30.127)
+EVENTOS_EFT
+2026-12-19T01:13:43.269-03:00  INFO 1 --- [entradas-s8] [           main] cl.duoc.entradas.Entradas                : Started Entradas in 27.901 seconds (process running for 30.444)
+EVENTOS_EFT
+Timeout: 60.0 seconds ...
+Listing queues for vhost / ...
+name	messages
+tickets.s8.errores	6
+tickets.s8.entrada	0
+8181 health sin token 401
+8182 health sin token 401
+web interna 200
+ 
+Festival Entradas Cloud 12000 
+16 
+/web.html HTTP 200 text/html
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>
+/api/eventos HTTP 401 application/json
+/actuator/health HTTP 401 application/json
+/interno/worker/health HTTP 401 application/json

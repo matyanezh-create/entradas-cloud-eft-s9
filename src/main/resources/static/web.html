@@ -1,0 +1,53 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entradas Cloud</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fa;color:#16233f;font:16px/1.5 system-ui}main{max-width:820px;margin:auto;padding:5vw 20px}h1{font-size:clamp(36px,7vw,62px);letter-spacing:-.05em;margin:12px 0}small{font-weight:750;color:#3456aa;letter-spacing:.14em}section,form{background:white;border-radius:18px;padding:24px;margin:18px 0;box-shadow:0 5px 20px #2436690a}h2{margin:0 0 14px}input,select,button{font:inherit;padding:12px;border:1px solid #bac5df;border-radius:9px;max-width:100%;margin:5px 0 14px}select,label{display:block;width:100%}button{cursor:pointer;background:#2445ad;border:0;color:white;font-weight:600}button:disabled{opacity:.5}output{display:block;font-size:21px;font-weight:700}#msg{white-space:pre-line;overflow-wrap:anywhere;color:#153783}
+</style>
+<main><small>VENTA DE ENTRADAS  /  CHILE</small><h1>Entradas Cloud</h1>
+<button id="login">Ingresar con Azure</button> <button hidden id="logout">Cerrar sesión</button>
+<form hidden id="add"><h2>Publicar evento</h2><label>Nombre <input required maxlength="150" id="nombre"></label><label>Fecha <input type="date" required id="fecha"></label><label>Precio en CLP <input type="number" min="1" max="999999999" required id="precio"></label><button>Publicar</button></form>
+<section hidden id="panel"><h2>Próximos eventos</h2><select aria-label="Evento" id="lista"></select>
+<div hidden id="cliente"><label>Entradas <input id="n" type="number" min="1" max="10" value="1"></label><output id="total"></output>
+<button id="buy">Solicitar compra</button> <button id="download">Descargar mis entradas del evento</button></div>
+<button hidden id="consume">Procesar siguiente pedido</button></section><p role="status" id="msg">Inicia sesión para consultar la cartelera.</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js" crossorigin="anonymous" integrity="sha384-OJTwghM0Gh3Zc+gmd6l0lz1pFw9KuHHq0mSEZgmQEKgMnuSWWDb3bU9KzuD7w2hU"></script>
+<script>
+const config={clientId:'1b562c26-8490-486a-8ec1-e77210bbcd77',authority:'https://cdy2204ticketsmatias.b2clogin.com/cdy2204ticketsmatias.onmicrosoft.com/B2C_1_tickets',scope:'https://cdy2204ticketsmatias.onmicrosoft.com/e06e63bb-a4b6-4a39-b0c2-0fff416c2023/Tickets.Access',role:'extension_TicketRole'};
+const el=id=>document.getElementById(id), say=s=>el('msg').textContent=s, money=x=>x.toLocaleString('es-CL',{style:'currency',currency:'CLP'});
+let app,account,events=[],scopes=[config.scope];
+async function api(path,body){
+ const {accessToken}=await app.acquireTokenSilent({account,scopes});
+ const r=await fetch('api/'+path,{headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},method:body?'POST':'GET',body:JSON.stringify(body)});
+ if(!r.ok)throw Error('HTTP '+r.status+' · '+({400:'Revisa los datos.',403:'Revisa los permisos.',404:'Evento o entradas aún no disponibles.'}[r.status]||'Verifica la sesión y el estado del servicio antes de repetir.'));
+ return path.includes('descarga')?r.blob():r.json()
+}
+function action(id,fn){let b=el(id);b[id==='add'?'onsubmit':'onclick']=async e=>{e.preventDefault();let btn=id==='add'?b.querySelector('button'):b;btn.disabled=true;try{await fn()}catch(err){say(err.message)}finally{btn.disabled=false}}}
+function selected(){return events[el('lista').selectedIndex]}
+function calc(){el('total').value=selected()&&el('n').checkValidity()?money(selected().precio*Number(el('n').value)):''}
+el('lista').onchange=el('n').oninput=calc;
+async function load(){
+ events=await api('eventos');el('lista').replaceChildren(...events.map(x=>new Option(x.nombre+' · '+x.fecha+' · '+money(x.precio),x.id)));calc();
+ if(!events.length)say('No hay eventos disponibles.')
+}
+action('login',async()=>{
+ if(config.clientId==='ID_CLIENTE_SPA')throw Error('Configura la aplicación SPA de Azure en web.html.');
+ app=new msal.PublicClientApplication({auth:{...config,knownAuthorities:[new URL(config.authority).hostname],redirectUri:location.origin+location.pathname}});
+ const res=await app.loginPopup({scopes,prompt:'login'});account=res.account;
+ const claims=JSON.parse(atob(res.accessToken.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+ const op=claims[config.role]==='OPERACION';
+ el('login').hidden=true;el('panel').hidden=el('logout').hidden=false;el('add').hidden=el('consume').hidden=!op;el('cliente').hidden=op;
+ say(op?'Sesión de operación':'Elige un evento y la cantidad.');await load()
+});
+action('logout',async()=>{await app.logoutPopup({account});location.reload()});
+action('add',async()=>{await api('eventos',{nombre:el('nombre').value,fecha:el('fecha').value,precio:+el('precio').value});await load();say('Evento publicado.')});
+action('buy',async()=>{
+ if(!selected()||!el('n').value||!el('n').reportValidity())return;
+ const r=await api('compras',{eventoId:selected().id,cantidad:+el('n').value});
+ say([r.evento.nombre+' · '+r.evento.fecha,r.cantidad+' × '+money(r.precioUnitario)+' = '+money(r.total),'Pedido en cola · '+r.operacionId,'Descarga las entradas una vez procesado el pedido.'].join('\n'))
+});
+action('consume',async()=>{let r=await api('cola/procesar',{});say(r.resultado+' '+(r.operacionId||''))});
+action('download',async()=>{if(!selected())return;let a=document.createElement('a');a.href=URL.createObjectURL(await api('tickets/descarga?eventoId='+selected().id));a.download='entradas.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)});
+</script></html>
+
+
+
