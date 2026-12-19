@@ -15,36 +15,116 @@ jobs:
       - run: mvn -B -ntp verify
       - run: node --test infra/authorizer.test.cjs
       - run: docker build -t entradas:ci .
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_AWS == 'true'
+        with:
+          name: aplicacion
+          path: target/entradas-s8-1.0.0.jar
+          retention-days: 1
+          if-no-files-found: error
   deploy:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_AWS == 'true'
     runs-on: ubuntu-latest
-    environment: aws
+    timeout-minutes: 15
     concurrency: entradas-eft
+    environment: aws
     steps:
-      - uses: actions/checkout@v4
-      - name: Instalar versión en EC2
+      - uses: actions/download-artifact@v4
+        with:
+          name: aplicacion
+      - name: Actualizar los servicios existentes con Systems Manager
+        shell: bash
         env:
-          HOST: ${{ secrets.EC2_HOST }}
-          USERNAME: ${{ secrets.EC2_USER }}
-          KEY: ${{ secrets.EC2_KEY }}
-          KNOWN: ${{ secrets.EC2_KNOWN_HOSTS }}
-          BASE: ${{ vars.API_BASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_PAGER: ''
         run: |
           set -euo pipefail
-          umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/eft
-          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
-          git archive HEAD | ssh -i ~/.ssh/eft -o BatchMode=yes "$USERNAME@$HOST" "set -eu
-            mkdir -p ~/eft/$GITHUB_SHA
-            cd ~/eft/$GITHUB_SHA
-            tar -xf -
-            test -s ~/eft/.env
-            cp ~/eft/.env .env
-            chmod 600 .env
-            docker compose -p eft config --quiet
-            docker compose -p eft build api
-            docker compose -p eft up -d --no-build --wait --wait-timeout 150"
-          curl --retry 12 --retry-delay 5 --retry-all-errors -fsS "$BASE/web.html" | grep -q 'Entradas Cloud'
-
+          : "${AWS_ACCESS_KEY_ID:?Falta la clave temporal}" "${AWS_SECRET_ACCESS_KEY:?Falta la clave secreta}" "${AWS_SESSION_TOKEN:?Falta el token}"
+          instance=i-065c7f0d024a05017
+          bucket=cdy2204-s6-tickets-matyanezh
+          jar=entradas-s8-1.0.0.jar
+          test "$(aws sts get-caller-identity --query Account --output text)" = 485691189324
+          test "$(aws ssm describe-instance-information --filters Key=InstanceIds,Values=$instance --query 'InstanceInformationList[0].PingStatus' --output text)" = Online
+          digest=$(sha256sum "$jar" | cut -d' ' -f1)
+          object="eft-deploy/$GITHUB_SHA/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.jar"
+          aws s3 cp "$jar" "s3://$bucket/$object" --sse AES256 --only-show-errors
+          trap 'aws s3 rm "s3://$bucket/$object" --only-show-errors || echo "::warning::Revisar objeto temporal $object"' EXIT
+          cat > remote.sh <<'REMOTE'
+          set -euo pipefail
+          cd /opt/entradas-s8
+          exec 9>/run/lock/entradas-eft.lock
+          flock -n 9
+          test -s .env
+          test -s app.jar
+          test "$(docker inspect -f '{{.State.Health.Status}}' entradas-s8-rabbitmq-1)" = healthy
+          python3 -c "import socket; socket.create_connection(('127.0.0.1',11521),4).close()"
+          compose() { docker compose -p entradas-s8 -f compose.rabbit.yml -f compose.app.yml "$@"; }
+          compose config --quiet
+          release=$(mktemp -d /opt/eft-release.XXXXXXXX)
+          cp Dockerfile.runtime "$release/Dockerfile"
+          python3 - "$release/app.jar" "$object" <<'PY'
+          import sys,boto3
+          boto3.client("s3",region_name="us-east-1").download_file("cdy2204-s6-tickets-matyanezh",sys.argv[2],sys.argv[1])
+          PY
+          echo "$digest  $release/app.jar" | sha256sum -c -
+          docker build -q -t "entradas-s8:$revision" "$release"
+          previous=$(docker inspect -f '{{.Image}}' entradas-s8-api-1)
+          oldworker=$(docker inspect -f '{{.Image}}' entradas-s8-worker-1)
+          cp -p app.jar "$release/previous.jar"
+          docker tag "$previous" entradas-s8:previous-api
+          docker tag "$oldworker" entradas-s8:previous-worker
+          rollback() {
+            trap - ERR
+            set +e
+            echo 'Revirtiendo los servicios a sus imágenes anteriores'
+            cp -p "$release/previous.jar" app.jar
+            docker tag "$oldworker" entradas-s8:local
+            compose up -d --no-deps --no-build --force-recreate worker
+            docker tag "$previous" entradas-s8:local
+            compose up -d --no-deps --no-build --force-recreate api
+            exit 1
+          }
+          trap rollback ERR
+          install -m644 "$release/app.jar" app.jar
+          docker tag "entradas-s8:$revision" entradas-s8:local
+          compose up -d --no-deps --no-build --force-recreate api worker
+          ready() {
+            local app="http://172.31.27.178"
+            for port in 8181 8182; do
+              test "$(curl -s --max-time 4 -o /dev/null -w '%{http_code}' "$app:$port/actuator/health")" = 401 || return 1
+            done
+            curl --max-time 8 -fsS https://lg27779zgb.execute-api.us-east-1.amazonaws.com/demo/web.html -o "$release/web.html" || return 1
+            grep -q 'Entradas Cloud' "$release/web.html"
+          }
+          for attempt in {1..30}; do
+            if ready; then
+              compose ps
+              echo "Portal disponible y rutas protegidas en $revision"
+              exit 0
+            fi
+            sleep 5
+          done
+          rollback
+          REMOTE
+          python3 - "$object" "$digest" "$GITHUB_SHA" <<'PY'
+          import json,sys,shlex,pathlib
+          args=shlex.join(sys.argv[1:])
+          script=pathlib.Path('remote.sh').read_text()
+          command="bash -s -- "+args+" <<'END_SCRIPT'\nobject=$1; digest=$2; revision=$3\n"+script+"\nEND_SCRIPT"
+          pathlib.Path('params.json').write_text(json.dumps({'commands':[command],'executionTimeout':['600']}))
+          PY
+          cmd=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript --parameters file://params.json --query Command.CommandId --output text)
+          echo "Comando de Systems Manager $cmd"
+          for n in {1..130}; do
+            status=$(aws ssm get-command-invocation --instance-id "$instance" --command-id "$cmd" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in
+              Success) aws ssm get-command-invocation --instance-id "$instance" --command-id "$cmd" --query StandardOutputContent --output text; exit 0 ;;
+              Pending|InProgress|Delayed) sleep 5 ;;
+              *) echo "::error::Estado $status. Revisar el comando $cmd en Systems Manager"; exit 1 ;;
+            esac
+          done
+          exit 1
