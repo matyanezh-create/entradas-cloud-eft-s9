@@ -1,24 +1,26 @@
 GitHub Actions · Entradas Cloud EFT
-https://github.com/matyanezh-create/entradas-cloud-eft-s9/actions/runs/50447294108
-Commit f4698141873ced0b296144e915b622efd9be5133
+https://github.com/matyanezh-create/entradas-cloud-eft-s9/actions/runs/50448919971
+Commit f633203585a79537e4043263ce151cc6e26a9df8
 verify · success
-deploy · skipped (DEPLOY_AWS deshabilitado)
+deploy · success
 
 Extracto del registro de ejecución
-2026-12-19T05:10:40.9570053Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.404 s -- in cl.duoc.entradas.EntradasTest
-2026-12-19T05:10:41.1625591Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
-2026-12-19T05:10:43.4525392Z [INFO] BUILD SUCCESS
-2026-12-19T05:10:44.9525128Z ✔ Roles exclusivos por ruta (35.681801ms)
-2026-12-19T05:10:44.9527215Z ✔ Rechaza tokens vencidos, alterados y de otros emisores, audiencias o políticas (5.621925ms)
-2026-12-19T05:10:44.9547640Z ✔ La plantilla protege todas las rutas y despliega el mismo autorizador (0.830195ms)
-2026-12-19T05:10:44.9550129Z ✔ Cliente compra pero no crea eventos (2.097089ms)
-2026-12-19T05:10:44.9690747Z ℹ tests 4
-2026-12-19T05:10:44.9691505Z ℹ suites 0
-2026-12-19T05:10:44.9692189Z ℹ pass 4
-2026-12-19T05:10:44.9692981Z ℹ fail 0
-2026-12-19T05:10:44.9693703Z ℹ cancelled 0
-2026-12-19T05:10:44.9694648Z ℹ skipped 0
-2026-12-19T05:10:44.9695408Z ℹ todo 0
-2026-12-19T05:10:44.9696138Z ℹ duration_ms 281.854305
-2026-12-19T05:11:15.2195913Z #14 18.09 [INFO] BUILD SUCCESS
-2026-12-19T05:11:17.4018063Z #16 naming to docker.io/library/entradas:ci done
+2026-12-19T05:27:58.4798423Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.808 s -- in cl.duoc.entradas.EntradasTest
+2026-12-19T05:27:58.5800256Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+2026-12-19T05:27:59.7289278Z ✔ Roles exclusivos por ruta (7.394755ms)
+2026-12-19T05:27:59.7303495Z ✔ Rechaza tokens vencidos, alterados y de otros emisores, audiencias o políticas (2.648388ms)
+2026-12-19T05:27:59.7304706Z ✔ La plantilla protege todas las rutas y despliega el mismo autorizador (0.682786ms)
+2026-12-19T05:27:59.7305673Z ✔ Cliente compra pero no crea eventos (1.030733ms)
+2026-12-19T05:27:59.7402339Z ℹ pass 4
+2026-12-19T05:27:59.7402865Z ℹ fail 0
+2026-12-19T05:28:37.8394333Z #16 naming to docker.io/library/entradas:ci done
+2026-12-19T05:29:02.2262949Z Comando de Systems Manager d5146b63-503c-4c6a-bf85-bebd0186b30c
+2026-12-19T05:30:01.6082750Z /opt/eft-release.PvW15Odv/app.jar: OK
+2026-12-19T05:30:01.6228977Z Portal disponible y rutas protegidas en f633203585a79537e4043263ce151cc6e26a9df8
+
+Verificación independiente
+API y worker en ejecución con la misma imagen Docker
+sha256:7bf481990e115af5f1a5584c9a7f828452d0dc815193f0ebcf41207f3801c129
+Durante el arranque se observó HTTP 502. Al finalizar, /web.html respondió HTTP 200.
+Sin token, /api/eventos, /actuator/health e /interno/worker/health respondieron HTTP 401.
+Oracle conservó las tres ventas del evento 10001. La compra se realizó antes del despliegue.
