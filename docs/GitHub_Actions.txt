@@ -1,0 +1,24 @@
+GitHub Actions · Entradas Cloud EFT
+https://github.com/matyanezh-create/entradas-cloud-eft-s9/actions/runs/50447294108
+Commit f4698141873ced0b296144e915b622efd9be5133
+verify · success
+deploy · skipped (DEPLOY_AWS deshabilitado)
+
+Extracto del registro de ejecución
+2026-12-19T05:10:40.9570053Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.404 s -- in cl.duoc.entradas.EntradasTest
+2026-12-19T05:10:41.1625591Z [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+2026-12-19T05:10:43.4525392Z [INFO] BUILD SUCCESS
+2026-12-19T05:10:44.9525128Z ✔ Roles exclusivos por ruta (35.681801ms)
+2026-12-19T05:10:44.9527215Z ✔ Rechaza tokens vencidos, alterados y de otros emisores, audiencias o políticas (5.621925ms)
+2026-12-19T05:10:44.9547640Z ✔ La plantilla protege todas las rutas y despliega el mismo autorizador (0.830195ms)
+2026-12-19T05:10:44.9550129Z ✔ Cliente compra pero no crea eventos (2.097089ms)
+2026-12-19T05:10:44.9690747Z ℹ tests 4
+2026-12-19T05:10:44.9691505Z ℹ suites 0
+2026-12-19T05:10:44.9692189Z ℹ pass 4
+2026-12-19T05:10:44.9692981Z ℹ fail 0
+2026-12-19T05:10:44.9693703Z ℹ cancelled 0
+2026-12-19T05:10:44.9694648Z ℹ skipped 0
+2026-12-19T05:10:44.9695408Z ℹ todo 0
+2026-12-19T05:10:44.9696138Z ℹ duration_ms 281.854305
+2026-12-19T05:11:15.2195913Z #14 18.09 [INFO] BUILD SUCCESS
+2026-12-19T05:11:17.4018063Z #16 naming to docker.io/library/entradas:ci done
