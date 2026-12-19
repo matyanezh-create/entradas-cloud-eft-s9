@@ -7,7 +7,7 @@ El portal permite crear y listar eventos, solicitar entre una y diez entradas y 
 1. Consultar docs/Informe_EFT.docx. Preparar en Oracle db/01_tickets.sql y db/04_eventos.sql. Los scripts 02 y 03 solo corresponden al catálogo anterior y a las pruebas. No ejecutarlos para el catálogo final.
 2. Configurar el rol EC2 con infra/s3-policy.example.json, el bucket privado y Azure AD B2C. En AWS crear el balanceador, los listeners y el enlace VPC. Crear el stack con infra/gateway.json y los parámetros del informe.
 3. En src/main/resources/static/web.html sustituir los valores públicos de config por los del registro SPA. Registrar BaseUrl/web.html en Azure. El sitio y la API usan el mismo origen. La página requiere acceso a la biblioteca MSAL del CDN.
-4. Copiar .env.example a .env. Ajustar credenciales, identificadores, mayúsculas del scope, política, región y dirección privada. Para EC2 guardar el archivo en ~/eft/.env antes del primer despliegue. No versionar secretos.
+4. Copiar .env.example a .env. Ajustar credenciales, identificadores, mayúsculas del scope, política, región y dirección privada. Para EC2 guardar el archivo en /opt/entradas-s8/.env antes del primer despliegue. No versionar secretos.
 5. Para ejecutar manualmente en la carpeta con .env usar los comandos siguientes. En GitHub configurar el entorno aws según el informe y enviar los cambios a main para desplegar.
 
 ~~~sh
@@ -49,9 +49,13 @@ Importar postman/AWS-Academy.postman_environment.json y EFT.postman_collection.j
 
 ## Instalación actual en AWS Academy
 
-Se reutilizó el stack de S8, con el proyecto Compose entradas-s8 y los listeners de los servicios en 8181 y 8182. La actualización se hizo por SSH con respaldo previo. La plantilla de este repositorio y el pipeline para una instalación nueva requieren sus propios listeners y entorno. Evitar levantar un segundo proyecto Compose en la instancia actual. El portal usa el cliente público de Entradas Cloud S9 en el directorio CDY2204 Tickets. El catálogo usa el script 04 actualizado con tabla de control. La base de datos de esta demostración es Oracle XE local y depende del túnel SSH.
+Se reutilizó el stack de S8, con el proyecto Compose entradas-s8 y los listeners de los servicios en 8181 y 8182. GitHub Actions actualiza los dos servicios existentes mediante Systems Manager. Evitar levantar un segundo proyecto Compose en la instancia actual. El portal usa el cliente público de Entradas Cloud S9 en el directorio CDY2204 Tickets. El catálogo usa el script 04 actualizado con tabla de control. La base de datos de esta demostración es Oracle XE local y depende del túnel SSH.
 
 
 ## Integración continua
 
-Los envíos a GitHub ejecutan las pruebas de Maven y Node y la construcción Docker. El despliegue solo se habilita con la variable de repositorio DEPLOY_AWS=true en main, una vez configurados el entorno aws y su infraestructura de destino. Se mantiene deshabilitado para conservar la instalación de AWS Academy.
+Cada envío ejecuta Maven, Node y Docker. Con DEPLOY_AWS=true, los envíos a main y las ejecuciones manuales sobre main despliegan el JAR en EC2 tras superar verify. Los pull requests solo validan.
+
+Renovar los secretos AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY y AWS_SESSION_TOKEN con AWS Details al caducar las credenciales del laboratorio. Mantener el túnel Oracle abierto. El flujo requiere la instancia registrada en Systems Manager, boto3, acceso al bucket y el proyecto Compose existente en /opt/entradas-s8. Verifica el SHA-256, conserva las imágenes anteriores y revierte si falla la comprobación posterior.
+
+[Ejecución verificada](https://github.com/matyanezh-create/entradas-cloud-eft-s9/actions/runs/50448919971) · versión f633203585a79537e4043263ce151cc6e26a9df8
